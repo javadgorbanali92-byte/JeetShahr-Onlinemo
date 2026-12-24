@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: jeet-shahr-online-3
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
