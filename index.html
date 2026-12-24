@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>جیت‌شهر | شهر آزاد آنلاین</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:Tahoma,Arial;color:#fff}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+.panel{background:#101820cc;border:1px solid #ffffff25;border-radius:12px;padding:10px 13px;backdrop-filter:blur(8px);box-shadow:0 6px 24px #0005}
+#brand{position:absolute;top:14px;right:14px;font-weight:bold;font-size:19px}
+#status{position:absolute;top:60px;right:14px;font-size:12px;color:#ffd166}
+#help{position:absolute;bottom:14px;left:14px;max-width:270px;font-size:12px;line-height:1.9;color:#dbe7f3}
+#stats{position:absolute;top:14px;left:14px;font-size:12px;direction:ltr}
+#cross{position:absolute;left:50%;top:50%;width:7px;height:7px;border:1px solid #fff9;border-radius:50%;transform:translate(-50%,-50%)}
+#join{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(#07111acc,#07111aee);pointer-events:auto}
+#join .box{width:min(90vw,390px);text-align:center;padding:26px}
+h1{margin:0 0 8px;color:#ffd166;font-size:32px}p{color:#d5e0e9;line-height:1.8;font-size:13px}
+button{border:0;border-radius:10px;background:#ffb703;color:#1b2631;font-weight:bold;padding:13px 22px;font-size:15px;cursor:pointer}
+#touch{position:fixed;bottom:25px;right:20px;display:none;gap:8px;pointer-events:auto}
+#touch button{width:58px;height:58px;border-radius:50%;padding:0;background:#142b3acc;color:white;border:1px solid #ffffff55}
+#chat{position:absolute;bottom:14px;right:14px;display:flex;gap:6px;pointer-events:auto}
+#chat input{width:160px;background:#101820cc;border:1px solid #ffffff44;border-radius:8px;padding:9px;color:white}#chatlog{position:absolute;right:14px;bottom:62px;width:min(300px,75vw);max-height:130px;overflow:auto;font-size:12px;line-height:1.7;color:#fff;pointer-events:none;text-shadow:0 1px 3px #000}
+@media(max-width:700px){#touch{display:flex}#help{bottom:95px;max-width:190px}#chat{bottom:14px;right:14px}#chat input{width:115px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div id="brand" class="panel">🌆 جیت‌شهر</div>
+ <div id="status" class="panel">در حال آماده‌سازی شهر…</div>
+ <div id="stats" class="panel">PLAYERS: <span id="players">1</span></div>
+ <div id="cross"></div>
+ <div id="help" class="panel">حرکت: WASD یا کلیدهای جهت‌دار<br>دویدن: Shift &nbsp; | &nbsp; چرخش دوربین: ماوس<br>پرش: Space &nbsp; | &nbsp; خروج از ماوس: Esc<br>موبایل: از دکمه‌های روی صفحه استفاده کن</div>
+ <div id="chatlog"></div><div id="chat" class="panel"><input id="msg" placeholder="پیام..." maxlength="120"><button id="send">ارسال</button></div>
+</div>
+<div id="touch">
+ <button data-k="w">▲</button><button data-k="a">◀</button><button data-k="s">▼</button><button data-k="d">▶</button><button data-k=" ">⤒</button>
+</div>
+<div id="join"><div class="box panel"><h1>جیت‌شهر</h1><p>به شهر آزاد خوش آمدی! در خیابان‌ها قدم بزن، شهر را کشف کن و با بازیکنان دیگر ارتباط بگیر.</p><button id="start">ورود به شهر</button><p style="font-size:11px;color:#9fb3c8">نسخه آزمایشی ۰.۲ · بازی آنلاین چندنفره</p></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const host=document.querySelector('#game'),status=document.querySelector('#status');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x87b8d5); scene.fog=new THREE.Fog(0x87b8d5,65,230);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;host.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd9efff,0x59604b,2));
+const sun=new THREE.DirectionalLight(0xffedc2,2.1);sun.position.set(-35,60,25);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const mat=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(500,500),mat(0x66865a));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const roadMat=mat(0x303943),lineMat=mat(0xf4d35e),sideMat=mat(0xb9b6a8);
+function road(x,z,w,d){let m=new THREE.Mesh(new THREE.BoxGeometry(w,.12,d),roadMat);m.position.set(x,.06,z);m.receiveShadow=true;scene.add(m);let curb=new THREE.Mesh(new THREE.BoxGeometry(w+.8,.18,d+.8),sideMat);curb.position.set(x,-.02,z);scene.add(curb);for(let i=-Math.floor(d/10);i<=Math.floor(d/10);i++){let l=new THREE.Mesh(new THREE.BoxGeometry(.18,.02,3),lineMat);l.position.set(x,.13,z+i*10);scene.add(l)}}
+for(let i=-3;i<=3;i++){road(i*42,0,13,310);road(0,i*42,310,13)}
+// Buildings in blocks
+const colors=[0xc9d2d8,0xd7b99b,0x9daec0,0xe0d5bd,0x8d9d91,0xb6a2a2];
+for(let x=-130;x<=130;x+=21)for(let z=-130;z<=130;z+=21){
+ if(Math.abs(x%42)<12||Math.abs(z%42)<12)continue;
+ const h=8+Math.random()*27,w=8+Math.random()*5,d=8+Math.random()*5;
+ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(colors[Math.floor(Math.random()*colors.length)],.95));b.position.set(x+Math.random()*3,h/2,z+Math.random()*3);b.castShadow=true;b.receiveShadow=true;scene.add(b);
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(w*.75,.6,d*.75),mat(0x59636b));roof.position.set(b.position.x,h+.3,b.position.z);scene.add(roof);
+ // simple window bands
+ for(let yy=3;yy<h-2;yy+=3.5){let win=new THREE.Mesh(new THREE.BoxGeometry(w+.02,.8,.08),mat(0x496b7c,.35));win.position.set(b.position.x,yy,b.position.z+d/2+.05);scene.add(win)}
+}
+// Park
+const park=new THREE.Mesh(new THREE.BoxGeometry(28,.15,28),mat(0x4d8b54));park.position.set(21,.02,21);scene.add(park);
+for(let i=0;i<13;i++){let x=10+Math.random()*22,z=10+Math.random()*22;let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.25,.4,2,7),mat(0x76513a));trunk.position.set(x,1,z);scene.add(trunk);let crown=new THREE.Mesh(new THREE.SphereGeometry(1.7,8,7),mat(0x2d6c3e));crown.position.set(x,3,z);crown.castShadow=true;scene.add(crown)}
+// یک مدل و رنگ یکسان برای همه بازیکن‌ها
+function makeAvatar(){
+ const g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.95,4,8),mat(0x1976d2));body.position.y=1.15;body.castShadow=true;g.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),mat(0xe4b98d));head.position.y=2.05;g.add(head);
+ const legs=new THREE.Mesh(new THREE.BoxGeometry(.65,.65,.35),mat(0x26364a));legs.position.y=.35;g.add(legs);
+ return g;
+}
+const player=makeAvatar();scene.add(player);player.position.set(0,0,4);
+const remote=new Map();
+function makeRemote(id){const g=makeAvatar();g.userData.target=new THREE.Vector3();g.userData.targetYaw=0;scene.add(g);remote.set(id,g);return g}
+let yaw=0,pitch=.18,keys={},velY=0,onGround=true,started=false;
+const socketUrl='wss://jeetshahr-onlinemo.onrender.com/ws';
+let ws=null,online=false,myId=null,reconnectTimer=null,reconnectDelay=1000,lastSent=0,lastSentState='';
+function setStatus(text,color='#ffd166'){status.textContent=text;status.style.color=color}
+function connect(){
+ if(!started|| (ws&& (ws.readyState===WebSocket.OPEN||ws.readyState===WebSocket.CONNECTING)))return;
+ try{const current=new WebSocket(socketUrl);ws=current;
+ current.onopen=()=>{if(ws!==current)return;online=true;lastSentState='';reconnectDelay=1000;setStatus('● آنلاین · اتصال برقرار شد','#80ed99');current.send(JSON.stringify({type:'join',name:'بازیکن'}))};
+ current.onmessage=e=>{if(ws!==current)return;try{const m=JSON.parse(e.data);
+ if(m.type==='welcome'&&m.id){myId=m.id;return}
+ if(m.type==='state'&&Array.isArray(m.players)){const seen=new Set();for(const p of m.players){if(!p.id||p.id===myId)continue;seen.add(p.id);const g=remote.get(p.id)||makeRemote(p.id);if(Number.isFinite(p.x)&&Number.isFinite(p.z)){g.userData.target.set(p.x,Number.isFinite(p.y)?p.y:0,p.z);g.userData.targetYaw=Number.isFinite(p.yaw)?p.yaw:0}}for(const [id,g] of remote){if(!seen.has(id)){scene.remove(g);remote.delete(id)}}document.querySelector('#players').textContent=String(m.players.length)}
+ if(m.type==='chat'){const log=document.querySelector('#chatlog');const line=document.createElement('div');line.textContent=(m.name||'بازیکن')+': '+m.message;log.appendChild(line);while(log.children.length>5)log.removeChild(log.firstChild);log.scrollTop=log.scrollHeight}
+ }catch(err){console.warn('پیام سرور نامعتبر بود',err)}};
+ current.onclose=()=>{if(ws!==current)return;online=false;myId=null;setStatus('● اتصال قطع شد · تلاش دوباره…');if(started){clearTimeout(reconnectTimer);reconnectTimer=setTimeout(connect,reconnectDelay);reconnectDelay=Math.min(reconnectDelay*2,15000)}};
+ current.onerror=()=>{setStatus('● اتصال آنلاین برقرار نشد')};
+ }catch{setStatus('● اتصال آنلاین برقرار نشد')}}
+function send(data){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data))}
+function lock(){renderer.domElement.requestPointerLock?.()}
+document.querySelector('#start').onclick=()=>{document.querySelector('#join').style.display='none';started=true;connect();if(innerWidth>700)lock()};
+document.addEventListener('pointerlockchange',()=>{});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.0022;pitch=Math.max(-.25,Math.min(.8,pitch+e.movementY*.0018))}});
+document.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase()))e.preventDefault()});
+document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('#touch button').forEach(b=>{let k=b.dataset.k;b.addEventListener('touchstart',e=>{e.preventDefault();keys[k]=true});b.addEventListener('touchend',e=>{e.preventDefault();keys[k]=false})});
+document.querySelector('#send').onclick=()=>{let i=document.querySelector('#msg');if(i.value.trim()){send({type:'chat',message:i.value.trim()});if(!online)setStatus('برای چت آنلاین اتصال سرور لازم است');i.value=''}};
+document.querySelector('#msg').addEventListener('keydown',e=>{if(e.key==='Enter')document.querySelector('#send').click()});
+const clock=new THREE.Clock();
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.04);
+ if(started){let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),s=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);let speed=(keys.shift?13:7)*dt;let dx=(Math.sin(yaw)*f+Math.cos(yaw)*s)*speed,dz=(Math.cos(yaw)*f-Math.sin(yaw)*s)*speed;player.position.x+=dx;player.position.z+=dz;
+ if((keys[' ']||keys.space)&&onGround){velY=7;onGround=false}velY-=18*dt;player.position.y+=velY*dt;if(player.position.y<0){player.position.y=0;velY=0;onGround=true}
+ if(f||s)player.rotation.y=Math.atan2(dx,dz);
+ camera.position.set(player.position.x-Math.sin(yaw)*7,player.position.y+4.1+pitch*2,player.position.z-Math.cos(yaw)*7);camera.lookAt(player.position.x,player.position.y+1.3,player.position.z);
+ const now=performance.now();if(now-lastSent>50){const state=[player.position.x,player.position.y,player.position.z,player.rotation.y].map(v=>v.toFixed(2)).join(',');if(state!==lastSentState){send({type:'move',x:player.position.x,y:player.position.y,z:player.position.z,yaw:player.rotation.y});lastSentState=state}lastSent=now}
+ }else{camera.position.set(30,28,40);camera.lookAt(0,0,0)}
+ for(const g of remote.values()){g.position.lerp(g.userData.target,Math.min(1,dt*12));g.rotation.y+=(g.userData.targetYaw-g.rotation.y)*Math.min(1,dt*12)}
+ renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
